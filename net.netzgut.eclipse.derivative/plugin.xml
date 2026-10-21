@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?eclipse version="3.4"?>
+<plugin>
+
+   <!-- Starts the engine once the workbench is up; it scans every open project in a background job. -->
+   <extension point="org.eclipse.ui.startup">
+      <startup class="net.netzgut.eclipse.derivative.internal.ui.Startup"/>
+   </extension>
+
+   <!-- Warnings on .derivative lines that can never match, shown in the Problems view and the editor ruler. -->
+   <extension
+         id="problem"
+         name="Derivative Problem"
+         point="org.eclipse.core.resources.markers">
+      <super type="org.eclipse.core.resources.problemmarker"/>
+      <super type="org.eclipse.core.resources.textmarker"/>
+      <persistent value="true"/>
+   </extension>
+
+   <extension point="org.eclipse.core.runtime.preferences">
+      <initializer class="net.netzgut.eclipse.derivative.internal.core.Settings$Initializer"/>
+   </extension>
+
+   <!-- .derivative opens in the text editor, which shows the warning markers in its ruler. -->
+   <extension point="org.eclipse.core.contenttype.contentTypes">
+      <content-type
+            id="rules"
+            name="Derivative Rules"
+            base-type="org.eclipse.core.runtime.text"
+            file-names=".derivative"
+            priority="normal"/>
+   </extension>
+
+   <!-- Lightweight, so it runs in the background and only colours the label. -->
+   <extension point="org.eclipse.ui.decorators">
+      <decorator
+            id="net.netzgut.eclipse.derivative.decorator"
+            label="Derived Resources (Derivative)"
+            class="net.netzgut.eclipse.derivative.internal.ui.DerivedDecorator"
+            lightweight="true"
+            adaptable="true"
+            state="true">
+         <description>Shows derived resources in a muted color.</description>
+         <enablement>
+            <objectClass name="org.eclipse.core.resources.IResource"/>
+         </enablement>
+      </decorator>
+   </extension>
+
+   <extension point="org.eclipse.ui.preferencePages">
+      <page
+            id="net.netzgut.eclipse.derivative.preferences"
+            name="Derivative"
+            class="net.netzgut.eclipse.derivative.internal.ui.WorkspacePreferencePage"/>
+   </extension>
+
+   <extension point="org.eclipse.ui.propertyPages">
+      <page
+            id="net.netzgut.eclipse.derivative.properties"
+            name="Derivative"
+            class="net.netzgut.eclipse.derivative.internal.ui.ProjectPropertyPage">
+         <enabledWhen>
+            <adapt type="org.eclipse.core.resources.IProject"/>
+         </enabledWhen>
+      </page>
+   </extension>
+
+</plugin>

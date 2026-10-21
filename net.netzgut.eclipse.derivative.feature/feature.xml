@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feature
+      id="net.netzgut.eclipse.derivative.feature"
+      label="Derivative"
+      version="0.1.0.qualifier"
+      provider-name="Netzgut GmbH">
+
+   <description url="https://github.com/netzgut/derivative">
+      Marks build folders, folders matched by .derivative rule files, and nested module folders as derived, so
+      Open Resource and File Search show each file once. A module file opened through its root project is reopened
+      in the module, where content assist works.
+   </description>
+
+   <copyright>
+      Copyright 2026 Netzgut GmbH.
+   </copyright>
+
+   <!-- Shown in the install wizard, which asks to accept it -->
+   <license url="https://www.apache.org/licenses/LICENSE-2.0">
+      Licensed under the Apache License, Version 2.0 (the "License"); you may not use this software except in
+      compliance with the License. You may obtain a copy of the License at
+
+      https://www.apache.org/licenses/LICENSE-2.0
+
+      Unless required by applicable law or agreed to in writing, software distributed under the License is
+      distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+      See the License for the specific language governing permissions and limitations under the License.
+   </license>
+
+   <!-- No JDT import: JDT is optional, and only the .classpath output folder rule needs it -->
+   <requires>
+      <import plugin="org.eclipse.ui.ide"/>
+   </requires>
+
+   <plugin
+         id="net.netzgut.eclipse.derivative"
+         version="0.0.0"/>
+
+</feature>
