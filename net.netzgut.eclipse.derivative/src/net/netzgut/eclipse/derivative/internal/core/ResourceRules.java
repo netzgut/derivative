@@ -12,6 +12,7 @@ import org.eclipse.core.resources.IContainer;
 import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
+import org.eclipse.core.resources.IWorkspace;
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IPath;
 
@@ -73,7 +74,26 @@ public final class ResourceRules {
     /// It reads the output folders and the nested modules once, and builds one chain per folder.
     /// A change to the workspace afterwards is not seen.
     public ProjectRules forProject(IProject project) {
-        return new ProjectRules(project);
+        IWorkspace workspace = project.getWorkspace();
+        NestedProjects.Locations locations = NestedProjects.Locations.of(workspace);
+        return forProject(project, locations);
+    }
+
+    /// Like [#forProject(IProject)], with the open projects already read, see
+    /// [NestedProjects.Locations].
+    public ProjectRules forProject(IProject project, NestedProjects.Locations locations) {
+        return new ProjectRules(project, locations);
+    }
+
+    /// Like [#isEvaluated(IResource)], for a resource whose parent folder is known to be evaluated:
+    /// it checks `resource` alone, not the folders above it.
+    public static boolean isEvaluatedBelowEvaluated(IResource resource) {
+        int type = resource.getType();
+        if (type != IResource.FILE && type != IResource.FOLDER) {
+            return false;
+        }
+
+        return !resource.isLinked() && !resource.isVirtual();
     }
 
     /// Whether `resource` is a file or folder that is neither linked nor virtual, nor below a linked
@@ -109,9 +129,13 @@ public final class ResourceRules {
         private final Set<String>                             innerPaths;
         private final Map<String, RuleChain>                  chainsByParent = new HashMap<>();
         private final Map<IContainer, BuiltInFolders.Listing> listings       = new HashMap<>();
+        /// The parent path of the last [#chain] call and its chain. A scan visits the files of a
+        /// folder one after the other, so most calls find their chain here without a lookup.
+        private String                                        lastParentPath;
+        private RuleChain                                     lastChain;
 
-        private ProjectRules(IProject project) {
-            this.scope = Scope.of(project);
+        private ProjectRules(IProject project, NestedProjects.Locations locations) {
+            this.scope = Scope.of(project, locations);
             this.sources = ResourceRules.this.sources.get();
 
             if (this.sources.buildFolders()) {
@@ -123,7 +147,7 @@ public final class ResourceRules {
             }
 
             if (this.sources.nestedModules()) {
-                List<IPath> innerFolders = NestedProjects.innerFolders(project);
+                List<IPath> innerFolders = locations.innerFolders(project);
                 this.innerPaths = this.scope.chainPaths(innerFolders);
             }
             else {
@@ -137,6 +161,11 @@ public final class ResourceRules {
                 return Decision.NO_MATCH;
             }
 
+            return decideEvaluated(resource);
+        }
+
+        /// Like [#decide], for a resource known to be evaluated, see [ResourceRules#isEvaluated].
+        public Decision decideEvaluated(IResource resource) {
             String path = this.scope.chainPath(resource);
             RuleChain chain = chain(path);
             boolean folder = resource.getType() == IResource.FOLDER;
@@ -157,8 +186,32 @@ public final class ResourceRules {
 
         /// The chain for `path` and its parent folders. Every path in one folder shares it.
         private RuleChain chain(String path) {
+            if (isDirectlyBelow(this.lastParentPath, path)) {
+                return this.lastChain;
+            }
+
             String parentPath = RelativePaths.parentOf(path);
-            return this.chainsByParent.computeIfAbsent(parentPath, this::buildChain);
+            RuleChain chain = this.chainsByParent.computeIfAbsent(parentPath, this::buildChain);
+            this.lastParentPath = parentPath;
+            this.lastChain = chain;
+            return chain;
+        }
+
+        /// Whether `path` is a direct child of `parentPath`, which is `null` before the first chain.
+        private static boolean isDirectlyBelow(String parentPath, String path) {
+            if (parentPath == null) {
+                return false;
+            }
+
+            if (parentPath.isEmpty()) {
+                return path.indexOf('/') < 0;
+            }
+
+            int length = parentPath.length();
+            return path.length() > length + 1
+                   && path.charAt(length) == '/'
+                   && path.startsWith(parentPath)
+                   && path.indexOf('/', length + 1) < 0;
         }
 
         private RuleChain buildChain(String parentPath) {
@@ -264,8 +317,8 @@ public final class ResourceRules {
                          IProject chainRoot,
                          String offset) {
 
-        static Scope of(IProject project) {
-            IProject chainRoot = NestedProjects.outermostEnclosing(project);
+        static Scope of(IProject project, NestedProjects.Locations locations) {
+            IProject chainRoot = locations.outermostEnclosing(project);
             if (chainRoot.equals(project)) {
                 return new Scope(project, project, "");
             }

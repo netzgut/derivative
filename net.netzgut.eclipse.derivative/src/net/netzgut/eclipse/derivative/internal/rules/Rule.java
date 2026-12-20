@@ -56,17 +56,36 @@ public final class Rule {
     /// Whether this rule matches `path`, given relative to the rule file's folder with `/` between
     /// segments and no leading or trailing slash.
     public boolean matches(String path, boolean folder) {
+        byte[] pathBytes = path.getBytes(StandardCharsets.UTF_8);
+        int nameStart = nameStart(pathBytes);
+        return matches(pathBytes, nameStart, folder);
+    }
+
+    /// Like [#matches(String, boolean)], for a path already in UTF-8 whose last segment starts at
+    /// `nameStart`, see [#nameStart(byte[])]. The rules of a file share the bytes of a path.
+    boolean matches(byte[] pathBytes, int nameStart, boolean folder) {
         if (this.folderOnly && !folder) {
             return false;
         }
 
-        String subject = path;
+        int subjectStart = 0;
         if (this.nameOnly) {
-            subject = RelativePaths.lastSegment(path);
+            subjectStart = nameStart;
         }
 
-        byte[] subjectBytes = subject.getBytes(StandardCharsets.UTF_8);
-        return Wildmatch.matches(this.patternBytes, subjectBytes);
+        return Wildmatch.matches(this.patternBytes, pathBytes, subjectStart);
+    }
+
+    /// Where the last segment of a UTF-8 path starts. A `/` byte is never part of a multibyte
+    /// character, so the bytes can be searched directly.
+    static int nameStart(byte[] pathBytes) {
+        for (int index = pathBytes.length - 1; index >= 0; index--) {
+            if (pathBytes[index] == '/') {
+                return index + 1;
+            }
+        }
+
+        return 0;
     }
 
     /// The line as written, without trailing spaces.

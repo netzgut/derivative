@@ -43,6 +43,8 @@ final class Scanner {
     final class Pass {
 
         private final Map<IProject, ResourceRules.ProjectRules> rulesByProject = new HashMap<>();
+        /// Read on the first scan, then shared by all projects of the pass.
+        private NestedProjects.Locations                         locations;
 
         private Pass() {
         }
@@ -66,12 +68,25 @@ final class Scanner {
 
             IProject project = root.getProject();
             ResourceRules rules = Scanner.this.rules;
-            ResourceRules.ProjectRules projectRules = this.rulesByProject.computeIfAbsent(project, rules::forProject);
+            if (this.locations == null) {
+                this.locations = NestedProjects.Locations.of(project.getWorkspace());
+            }
+
+            NestedProjects.Locations openProjects = this.locations;
+            ResourceRules.ProjectRules projectRules =
+                this.rulesByProject.computeIfAbsent(project, key -> rules.forProject(key, openProjects));
             if (belowFolder && enabled && projectRules.evaluate(parent) == Decision.DERIVED) {
                 return changed;
             }
 
-            IResourceProxyVisitor visitor = proxy -> visit(proxy, projectRules, enabled, changed);
+            // Only the root needs the folders above it checked: the scan descends into evaluated
+            // folders only. The visitor sees the root first.
+            boolean[] atRoot = { true };
+            IResourceProxyVisitor visitor = proxy -> {
+                boolean isRoot = atRoot[0];
+                atRoot[0] = false;
+                return visit(proxy, projectRules, enabled, isRoot, changed);
+            };
             root.accept(visitor, IResource.NONE);
             return changed;
         }
@@ -80,15 +95,24 @@ final class Scanner {
     private boolean visit(IResourceProxy proxy,
                           ResourceRules.ProjectRules projectRules,
                           boolean enabled,
+                          boolean isRoot,
                           Set<IResource> changed) throws CoreException {
         IResource resource = proxy.requestResource();
         if (resource.getType() == IResource.PROJECT) {
             return true;
         }
 
+        boolean evaluated;
+        if (isRoot) {
+            evaluated = ResourceRules.isEvaluated(resource);
+        }
+        else {
+            evaluated = ResourceRules.isEvaluatedBelowEvaluated(resource);
+        }
+
         Decision decision = Decision.NO_MATCH;
-        if (enabled) {
-            decision = projectRules.decide(resource);
+        if (enabled && evaluated) {
+            decision = projectRules.decideEvaluated(resource);
         }
 
         boolean written = Applier.apply(resource, decision);
@@ -101,7 +125,7 @@ final class Scanner {
             return false;
         }
 
-        if (!ResourceRules.isEvaluated(resource)) {
+        if (!evaluated) {
             return false;
         }
 

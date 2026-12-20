@@ -23,7 +23,12 @@ final class Wildmatch {
 
     /// Whether `text` matches `pattern` as a whole.
     static boolean matches(byte[] pattern, byte[] text) {
-        int result = match(pattern, 0, text, 0);
+        return matches(pattern, text, 0);
+    }
+
+    /// Whether `text` from `textStart` to its end matches `pattern` as a whole.
+    static boolean matches(byte[] pattern, byte[] text, int textStart) {
+        int result = match(pattern, 0, text, textStart);
         return result == MATCH;
     }
 

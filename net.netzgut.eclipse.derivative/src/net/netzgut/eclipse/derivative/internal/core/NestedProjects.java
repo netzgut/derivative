@@ -31,56 +31,87 @@ public final class NestedProjects {
     /// The open project with the shortest location that contains `project`'s location, or
     /// `project` itself if no other open project does.
     public static IProject outermostEnclosing(IProject project) {
-        IPath location = project.getLocation();
-        if (location == null) {
-            return project;
-        }
-
-        IProject outermost = project;
-        IPath outermostLocation = location;
-        IWorkspace workspace = project.getWorkspace();
-        for (IProject candidate : openProjects(workspace)) {
-            IPath candidateLocation = candidate.getLocation();
-            if (candidateLocation == null) {
-                continue;
-            }
-
-            boolean encloses = candidateLocation.isPrefixOf(outermostLocation);
-            boolean shorter = candidateLocation.segmentCount() < outermostLocation.segmentCount();
-            if (encloses && shorter) {
-                outermost = candidate;
-                outermostLocation = candidateLocation;
-            }
-        }
-
-        return outermost;
+        Locations locations = Locations.of(project.getWorkspace());
+        return locations.outermostEnclosing(project);
     }
 
     /// The folders of `project`, relative to its root, that are the locations of other open
     /// projects.
     public static List<IPath> innerFolders(IProject project) {
-        IPath location = project.getLocation();
-        if (location == null) {
-            return List.of();
+        Locations locations = Locations.of(project.getWorkspace());
+        return locations.innerFolders(project);
+    }
+
+    /// An open project and its location.
+    private record Located(IProject project, IPath location) {
+    }
+
+    /// The open projects of a workspace and their locations, read once. A scan asks for every
+    /// project it visits, and reading them each time made it quadratic in the number of projects.
+    /// A project opened, closed or moved afterwards is not seen.
+    public static final class Locations {
+
+        private final List<Located> projects;
+
+        private Locations(List<Located> projects) {
+            this.projects = projects;
         }
 
-        List<IPath> folders = new ArrayList<>();
-        IWorkspace workspace = project.getWorkspace();
-        for (IProject candidate : openProjects(workspace)) {
-            IPath candidateLocation = candidate.getLocation();
-            if (candidateLocation == null) {
-                continue;
+        /// The open projects of `workspace` that have a location.
+        public static Locations of(IWorkspace workspace) {
+            List<Located> projects = new ArrayList<>();
+            for (IProject project : openProjects(workspace)) {
+                IPath location = project.getLocation();
+                if (location != null) {
+                    projects.add(new Located(project, location));
+                }
             }
 
-            boolean inside = location.isPrefixOf(candidateLocation);
-            boolean deeper = candidateLocation.segmentCount() > location.segmentCount();
-            if (inside && deeper) {
-                IPath folder = relativeTo(location, candidateLocation);
-                folders.add(folder);
-            }
+            return new Locations(List.copyOf(projects));
         }
 
-        return folders;
+        /// See [NestedProjects#outermostEnclosing(IProject)].
+        public IProject outermostEnclosing(IProject project) {
+            IPath location = project.getLocation();
+            if (location == null) {
+                return project;
+            }
+
+            IProject outermost = project;
+            IPath outermostLocation = location;
+            for (Located candidate : this.projects) {
+                IPath candidateLocation = candidate.location();
+                boolean encloses = candidateLocation.isPrefixOf(outermostLocation);
+                boolean shorter = candidateLocation.segmentCount() < outermostLocation.segmentCount();
+                if (encloses && shorter) {
+                    outermost = candidate.project();
+                    outermostLocation = candidateLocation;
+                }
+            }
+
+            return outermost;
+        }
+
+        /// See [NestedProjects#innerFolders(IProject)].
+        public List<IPath> innerFolders(IProject project) {
+            IPath location = project.getLocation();
+            if (location == null) {
+                return List.of();
+            }
+
+            List<IPath> folders = new ArrayList<>();
+            for (Located candidate : this.projects) {
+                IPath candidateLocation = candidate.location();
+                boolean inside = location.isPrefixOf(candidateLocation);
+                boolean deeper = candidateLocation.segmentCount() > location.segmentCount();
+                if (inside && deeper) {
+                    IPath folder = relativeTo(location, candidateLocation);
+                    folders.add(folder);
+                }
+            }
+
+            return folders;
+        }
     }
 
     /// The file at `file`'s location in the open project with the deepest location that contains

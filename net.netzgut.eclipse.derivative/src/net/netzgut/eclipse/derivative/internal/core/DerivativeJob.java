@@ -107,11 +107,16 @@ final class DerivativeJob extends Job {
     }
 
     private void scanAll(List<IResource> roots, Set<IResource> changed, IProgressMonitor monitor) {
+        monitor.beginTask(getName(), roots.size());
         Scanner.Pass pass = this.scanner.newPass();
         for (IResource root : roots) {
             if (monitor.isCanceled()) {
                 return;
             }
+
+            IPath shownPath = root.getFullPath();
+            monitor.subTask(shownPath.toString());
+            monitor.worked(1);
 
             IProject project = root.getProject();
             if (!project.isOpen()) {
