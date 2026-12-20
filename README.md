@@ -24,7 +24,7 @@ The full specification is `docs/specs/derivative-v1/SPEC.md`.
 ## Inspired By
 
 This project is a modern reimagination of [AutoDeriv](https://github.com/nodj/AutoDeriv), which does a similar job, but ceased development 8 years ago.
-So ,we decided to implement the foundation with a few improvements we'd like to see as a new plug-in.
+So, we decided to implement the foundation with a few improvements we'd like to see as a new plug-in.
 
 ## Settings
 
